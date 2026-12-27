@@ -1009,13 +1009,12 @@ class Interferogram(orb.cube.InterferogramCube):
                 ispectrum = iinterf.get_spectrum()
                 ispectrum.err = None
                 
-                iphase = Phase(phase_maps_col[ij,:],
-                               axis=phase_maps_axis,
-                               params=phase_maps_params)
-                iphase = iphase.add(high_order_phase.get_phase(
-                    xmin, ymin+ij, axis=phase_maps_axis))
-                
                 if phase_correction:
+                    iphase = Phase(
+                        phase_maps_col[ij,:] + high_order_phase.get_phase(
+                            xmin, ymin+ij, axis=phase_maps_axis, asarr=True),
+                        axis=phase_maps_axis,
+                        params=phase_maps_params)
                     ispectrum.correct_phase(iphase)
                     spectrum_column[ij,:] = np.copy(ispectrum.data)
                 else:
@@ -1108,14 +1107,6 @@ class Interferogram(orb.cube.InterferogramCube):
         if not wavenumber: raise NotImplementedError('Wavenumber computation not implemented')
         
         
-        def get_phase_maps_cols(phase_maps, _x, _y_min, _y_max):            
-            # create phase column
-            phase_maps_cols = np.empty((_y_max - _y_min, np.size(phase_maps.axis)), dtype=float)
-            for ij in range(phase_maps_cols.shape[0]):
-                phase_maps_cols[ij, :] = phase_maps.get_phase(_x, _y_min + ij, unbin=True).data
-
-            return phase_maps_cols
-
         out_cube = orb.cube.RWHDFCube(
             self._get_spectrum_cube_path(phase=phase_cube),
             shape=(self.dimx, self.dimy, self.dimz),
@@ -1126,6 +1117,8 @@ class Interferogram(orb.cube.InterferogramCube):
             reset=True)
         del out_cube
 
+        params = self.params.convert()
+        calib_coeff_map = self.get_calibration_coeff_map()
 
         for iquad in range(0, self.config.DIV_NB**2):
             # multi-processing server init
@@ -1158,8 +1151,6 @@ class Interferogram(orb.cube.InterferogramCube):
                 progress.update(ii, info="Quad %d/%d column : %d"%(
                     iquad+1, self.config.DIV_NB**2, ii))
 
-                params = self.params.convert()
-                calib_coeff_map = self.get_calibration_coeff_map()
                 # jobs creation
                 jobs = [(ijob, job_server.submit(
                     _compute_spectrum_in_column,
@@ -1169,8 +1160,8 @@ class Interferogram(orb.cube.InterferogramCube):
                           iquad_data[ii+ijob,:,:],
                           window_type,
                           phase_correction, wave_calibration,
-                          get_phase_maps_cols(
-                             phase_maps, x_min + ii + ijob, y_min, y_max),
+                          phase_maps.get_phase_column(
+                              x_min + ii + ijob, y_min, y_max, unbin=True),
                           phase_maps.axis,
                           phase_maps.params.convert(),
                           high_order_phase,

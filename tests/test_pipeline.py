@@ -165,6 +165,19 @@ def reduction(tmp_path_factory):
         os.chdir(cwd)
 
 
+def test_phase_column(reduction):
+    """The phases of a column are the phases of its pixels."""
+    phase_maps = orb.fft.PhaseMaps(reduction['phase_maps'])
+    y_min, y_max = 1, NY - 1
+    column = phase_maps.get_phase_column(3, y_min, y_max, unbin=True)
+    assert len(column) == y_max - y_min
+    for i in range(y_max - y_min):
+        phase = phase_maps.get_phase(3, y_min + i, unbin=True)
+        np.testing.assert_allclose(
+            np.asarray(column[i], dtype=float), phase.data.astype(float),
+            rtol=1e-10, atol=1e-10)
+
+
 def test_phase_maps(reduction, ref):
     phase_maps = orb.fft.PhaseMaps(reduction['phase_maps'])
     order0 = phase_maps.get_map(0)
