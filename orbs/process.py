@@ -495,7 +495,7 @@ class RawData(orb.cube.InterferogramCube):
                 frames = frames.reshape((frames.shape[0], frames.shape[1], 1))
             
             if cr_map_cube is not None:
-                cr_frames_data = cr_map_cube[:,:,ik:ik+ncpus].astype(np.bool)
+                cr_frames_data = cr_map_cube[:,:,ik:ik+ncpus].astype(bool)
                 cr_frames = list()
                 for ijob in range(ncpus):
                     cr_frames.append(cr_frames_data[:,:,ijob])
@@ -3023,7 +3023,9 @@ class Spectrum(orb.cube.SpectralCube):
                 ires, itimes = ispectrum.interpolate(
                     base_axis, quality=QUALITY, timing=True)
                 result_col[icol,:] = ires.data
-                if times is not None:
+                # itimes is None when the spectrum is already on the
+                # base axis (no interpolation needed)
+                if times is not None and itimes is not None:
                     loop_times.append(itimes)
 
             loop_times = np.array(loop_times)

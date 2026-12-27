@@ -61,3 +61,16 @@ Test it:
 conda activate orb3 # you don't need to do it if you are already in the orb3 environment
 python -c 'import orbs.core'
 ```
+
+## Tests
+
+The folder `tests` contains a test suite run on small synthetic data built with ORB. The numerical results are checked against reference values stored in `tests/reference`:
+
+```bash
+pip install pytest
+pytest tests                      # check against the reference values
+pytest tests --update-reference   # rewrite the reference values (after a wanted change of the results)
+pytest tests --runslow            # also run the reduction chain on a synthetic interferogram cube (a few minutes)
+```
+
+The reference values fix the behaviour of the code at the time they were written: they detect any change of the results, they are not a proof that the results are correct.
