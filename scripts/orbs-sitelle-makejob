@@ -34,13 +34,21 @@ import os
 import numpy as np
 
 def main(args):
+    """Write the job file.
+
+    If a step has been taken more than once, only its last file is kept.
+
+    :param args: Arguments of the command line (argparse.Namespace)
+    """
 
     def filter_path(path):
+        """Return the first word of a line of a list of files"""
         path_ = path.strip().split()
         path_index = np.argmax(['.fits' in ipath_ for ipath_ in path_] > 0)
         return path.strip().split()[0]
     
     def make_files_list(list_file_path):
+        """Return the lines of a list of files"""
         files_list = list()
         with open(list_file_path, 'r') as f:
             for line in f:

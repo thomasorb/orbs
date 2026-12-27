@@ -1,0 +1,6 @@
+# Libraries needed to build the documentation of ORBS, in addition to ORB
+# and its dependencies.
+sphinx
+sphinx_rtd_theme
+nbsphinx
+ipython

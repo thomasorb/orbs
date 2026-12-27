@@ -46,15 +46,21 @@ import gvar
 #### CLASS BinnedInterferogramCube ##############
 #################################################
 class BinnedInterferogramCube(orb.cube.InterferogramCube):
+    """Interferogram cube binned to increase the SNR of the phase"""
 
     def compute_phase(self, path, calibrate=True):
         """Compute binned phase cube
 
         :param path: path of the output binned phase cube.
+        :param calibrate: (Optional) If True the phase vectors are interpolated on
+          the same wavenumber axis (default True).
+
+        :return: A tuple (path to the phase cube, path to the amplitude cube)
         """
 
         def compute_phase_in_column(col, calib_col, zpd_index,
                                     params, base_axis, calibrate):
+            """Compute the phase and the amplitude of all the interferograms of a column"""
             warnings.simplefilter('ignore', RuntimeWarning)
             warnings.simplefilter('ignore', UserWarning)
             warnings.simplefilter('ignore', FutureWarning)
@@ -68,6 +74,8 @@ class BinnedInterferogramCube(orb.cube.InterferogramCube):
                     params=params,
                     zpd_index=zpd_index,
                     calib_coeff=calib_col[ij])
+                # # only the symmetric part around the ZPD is used: the phase varies slowly
+                # # with the wavenumber so that a low resolution is enough
                 interf = interf.symmetric()
                 interf = interf.subtract_mean()
                 interf = interf.apodize('1.5')
@@ -153,8 +161,15 @@ class BinnedInterferogramCube(orb.cube.InterferogramCube):
 #### CLASS BinnedPhaseCube ######################
 #################################################
 class BinnedPhaseCube(orb.cube.Cube):
+    """Phase cube computed from a binned interferogram cube. It is used to create
+    the phase maps.
+    """
 
     def get_phase_maps_path(self, suffix=None):
+        """Return the path to the phase maps file.
+
+        :param suffix: (Optional) String added before the extension (default None)
+        """
         if suffix is None: suffix = ''       
         else:
             if not isinstance(suffix, str):
@@ -163,6 +178,7 @@ class BinnedPhaseCube(orb.cube.Cube):
         return self._data_path_hdr + 'phase_maps{}.hdf5'.format(suffix)
 
     def get_high_order_phase_cube_path(self):
+        """Return the path to the high order phase cube"""
         return self._data_path_hdr + 'high_order_phase_cube.hdf5'
 
     def get_phase(self, x, y):
@@ -200,6 +216,9 @@ class BinnedPhaseCube(orb.cube.Cube):
         """
         def fit_phase_in_column(col, abscol, deg, incoeffs_col, params, base_axis,
                                 high_order_phase_col):
+            """Fit all the phase vectors of a column. Return the coefficients and their
+            uncertainty.
+            """
             warnings.simplefilter('ignore', RuntimeWarning)
             outcoeffs_col = np.empty((col.shape[0], deg + 1), dtype=float)
             outcoeffs_col.fill(np.nan)
@@ -373,6 +392,18 @@ class BinnedPhaseCube(orb.cube.Cube):
         return ipm_path
     
     def compute_high_order_phase_cube(self, polydeg=None, divnb=30):
+        """Create the high order phase cube: polynomial coefficients of the phase in
+        divnb x divnb boxes. The phase of the pixels of a box is combined with a
+        median to increase the SNR. The result is written to the disk.
+
+        This is generally done with an observation of a flat source, and the result
+        is used as an external phase for the science cubes.
+
+        :param polydeg: (Optional) Degree of the polynomial. If None the degree
+          recorded in the filter file is used (default None).
+
+        :param divnb: (Optional) Number of boxes along each axis (default 30).
+        """
         
         smin, smax = orb.utils.spectrum.cm12pix(
             self.get_base_axis().data,

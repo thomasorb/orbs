@@ -3,6 +3,10 @@
 # Author: Thomas Martin <thomas.martin.1@ulaval.ca>
 # File: core.py
 
+"""Core classes of ORBS: job files, reduction road maps, database of the
+reductions.
+"""
+
 ## Copyright (c) 2010-2020 Thomas Martin <thomas.martin.1@ulaval.ca>
 ## 
 ## This file is part of ORBS
@@ -88,6 +92,12 @@ class JobFile(object):
         :param instrument: Instrument (may be 'sitelle' or 'spiomm')
 
         :param is_laser: True if target is a laser cube (default False).
+
+        .. note:: Some parameters are read in the header of the first file of
+          the job (keywords OBS or COMPARISON). If this file cannot be opened
+          the instance is created but it is not valid (see
+          :py:meth:`~JobFile.is_valid`). Files containing the lists of images
+          are written in the folder of the target.
         """
         def generate_file_list(flist, ftype, chip_index):
             """Generate a file list from the option file and write it in a file.
@@ -263,10 +273,17 @@ class JobFile(object):
             logging.warn('Some parameters in the job file are not recognized: {}'.format(list(self.raw_params.keys())))
         
     def get_params(self):
+        """Return the parameters of the reduction as a read only
+        :py:class:`orb.core.ROParams` instance.
+        """
         self.check_validity()
         return orb.core.ROParams(self.params)
 
     def get_config(self):
+        """Return the configuration parameters defined in the job file, which replace
+        those of the configuration file of the instrument, as a read only
+        :py:class:`orb.core.ROParams` instance.
+        """
         self.check_validity()
         return orb.core.ROParams(self.config)
         
@@ -279,13 +296,16 @@ class JobFile(object):
         return _str
         
     def open(self):
+        """Return the opened job file"""
         return orb.utils.io.open_file(self.path, 'r')
 
     def is_valid(self):
+        """Return True if the header of the first observation file could be read"""
         if self.header is not None: return True
         return False
 
     def check_validity(self):
+        """Log a warning if the job file is not valid"""
         if not self.is_valid():
             logging.warn('JobFile invalid. One or more files could not be opened properly.')
             #raise Exception('JobFile invalid. One or more files could not be opened properly.')
@@ -544,6 +564,9 @@ class RoadMap(orb.core.Tools):
         return str
 
     def get_resume_step(self):
+        """Return the index of the first step which has not been done, or the number of
+        steps if they are all done.
+        """
         index = 0
         for step in self.road:
             if not step['status']: return index
@@ -615,7 +638,15 @@ class JobsWalker():
         
 
     def update(self):
-        """update the database. """
+        r"""Update the database.
+
+        The folders are walked through to find the job files (\*.job) which are in
+        the same folder as a log file (\*.job\*.log). Their parameters and the path to
+        their indexer (or None) are recorded in the attribute data, a dict with one
+        list by parameter.
+
+        .. note:: A job file is recorded once for each of its log files.
+        """
         self.jobfiles = list()
         for irootf in self.root_folders:
             for root, dirs, files in os.walk(irootf):
@@ -675,11 +706,12 @@ class JobsWalker():
     
     def get_data(self):
         """Return the whole content of the job files as a dict, which can be
-           directly passed to a pandas DataFrame.
+        directly passed to a pandas DataFrame.
 
-           .. code::
-             jw = JobWalker(['path1', 'path2'])
-             data = pd.DataFrame(jw.get_data()))
+        .. code::
+
+          jw = JobsWalker(['path1', 'path2'])
+          data = pd.DataFrame(jw.get_data())
         """
         return dict(self.data)
 
@@ -734,7 +766,12 @@ class RecordFile(object):
             f.write('last_command ' + ' '.join(self.last_command) + '\n')
         
     def add_record(self, mode, target, cams):
-        """Add a new record and update file on disk"""
+        """Add a new record and update file on disk
+
+        :param mode: Name of the instrument
+        :param target: Type of target
+        :param cams: Cameras used ('single1', 'single2' or 'full')
+        """
         record = {'instrument':mode,
                   'target':target,
                   'cams':cams}

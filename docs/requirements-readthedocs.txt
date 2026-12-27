@@ -1,0 +1,4 @@
+# ORB and its dependencies, installed from its repository by Read the Docs
+# (the modules of ORBS are imported to build the documentation).
+-r https://raw.githubusercontent.com/thomasorb/orb/master/docs/requirements-recent.txt
+git+https://github.com/thomasorb/orb.git

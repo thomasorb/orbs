@@ -3,6 +3,10 @@
 # Author: Thomas Martin <thomas.martin.1@ulaval.ca>
 # File: cadc.py
 
+"""Download of the raw data from the CADC archive. The command line tools
+cadc-data and funpack must be installed.
+"""
+
 ## Copyright (c) 2010-2020 Thomas Martin <thomas.martin.1@ulaval.ca>
 ## 
 ## This file is part of ORBS
@@ -35,6 +39,13 @@ except ImportError:
     raise
 
 def read_cadc_results(path):
+    """Read a table of results downloaded from the CADC archive.
+
+    :param path: Path to the file (columns separated by tabs, the first line
+      gives their names).
+
+    :return: A pandas.DataFrame instance
+    """
     with open(path, 'r') as f:
         data = dict()
         for line in f:
@@ -57,6 +68,11 @@ def read_cadc_results(path):
     return pd.DataFrame(data)
 
 def get_cadc_data(to_download):
+    """Download and uncompress files from the CFHT collection of the CADC archive in
+    the current folder. The files which are already there are not downloaded again.
+
+    :param to_download: List of file identifiers (without extension)
+    """
     if len(to_download) > 0:
         error_files = list()
         for ifile in to_download:

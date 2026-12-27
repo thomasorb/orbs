@@ -3,6 +3,10 @@
 # Author: Thomas Martin <thomas.martin.1@ulaval.ca>
 # File: report.py
 
+"""Creation of a PDF report which shows the quality of a reduction. The graphs
+are described in the file :file:`orbs/data/report.xml`.
+"""
+
 ## Copyright (c) 2010-2019 Thomas Martin <thomas.martin.1@ulaval.ca>
 ## 
 ## This file is part of ORBS
@@ -36,11 +40,24 @@ import warnings
 import pandas as pd
 
 class Graph(object):
+    """One graph of the report"""
 
 
     def __init__(self, params, indexer, fast):
+        """Create the graph.
+
+        :param params: Parameters of the graph: element of the file report.xml. The
+          attribute type can be vector, image, starsgrid, phase, spectrum,
+          interferogram, spectrum_cube, calib_image or modulation_ratio, and the
+          attribute name is the key of the data in the indexer.
+
+        :param indexer: Indexer of the reduction (:py:class:`orb.core.Indexer`)
+
+        :param fast: If True, the graphs with the attribute slow are not created.
+        """
 
         def imshow(data, star_list=None):
+            """Show an image with its stars"""
             pl.figure()
             pl.imshow(data.T, origin='lower',
                       vmin=np.nanpercentile(data, 10),
@@ -64,6 +81,7 @@ class Graph(object):
                     logging.warning('star list could not be read')
                 
         def starsgrid(im, star_list):
+            """Show a small box around each star"""
             xdiv = int(np.sqrt(len(star_list)))
             ydiv = len(star_list)//xdiv + 1
             boxsz = 10
@@ -236,6 +254,12 @@ class Graph(object):
 
 
     def savefig(self, folderpath):
+        """Save the graph as a PNG file with a name which does not exist yet.
+
+        :param folderpath: Path to the output folder
+
+        :return: Path to the file
+        """
         index = 0
         pathok = False
         while not pathok:
@@ -254,6 +278,15 @@ class Graph(object):
         return path
 
     def getp(self, keys, cast=str):
+        """Return one or more parameters of the graph.
+
+        :param keys: Name of a parameter or a list of names. An exception is raised
+          if one of them does not exist.
+
+        :param cast: (Optional) Function applied on the values (default str).
+
+        :return: A value or a list of values
+        """
         if isinstance(keys, str):
             keys = (keys, )
         allp = list()
@@ -267,10 +300,23 @@ class Graph(object):
         return allp
         
 class Reporter(object):
+    """Create the report of a reduction, a PDF file named
+    [object]_[filter].report.pdf written in the current folder.
+    """
 
     GRAPHWIDTH = 200
     
     def __init__(self, job_file_path, instrument, fast=False):
+        """Create the report. The graphs which cannot be created are replaced by a
+        message.
+
+        :param job_file_path: Path to the job file
+
+        :param instrument: Name of the instrument
+
+        :param fast: (Optional) If True the graphs which take a long time are not
+          created (default False).
+        """
 
 
         self.orbs = orbs.Orbs(
@@ -330,11 +376,17 @@ class Reporter(object):
         self.pdf.output('{}_{}.report.pdf'.format(self.orbs.options['object_name'], self.orbs.options['filter_name']), 'F')
 
     def get_temp_folder_path(self):
+        """Return the path to the folder of the temporary files"""
         return './.report.temp/'
 
     def get_data_path(self, filename):
+        """Return the path to a temporary file.
+
+        :param filename: Name of the file
+        """
         return self.get_temp_folder_path() + filename
     
     def __del__(self):
+        """Remove the temporary files"""
         shutil.rmtree(self.get_temp_folder_path(), ignore_errors=True)
 

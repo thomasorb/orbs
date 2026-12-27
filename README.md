@@ -2,9 +2,16 @@
 
 [ORBS](https://github.com/thomasorb/orbs) (*Outil de Réduction Binoculaire pour* [SITELLE](http://www.cfht.hawaii.edu/Instruments/Sitelle)) is a data
 reduction software created to process data obtained with
-SITELLE. Is it the reduction software used by the CFHT.
+SITELLE. It is the reduction software used by the CFHT.
 
-Documentation may be found on https://readthedocs.org/projects/orbs/
+Documentation may be found on https://orbs.readthedocs.io/en/latest/
+
+To build it from the sources, install ORB and [pandoc](https://pandoc.org) then:
+
+```bash
+pip install -r docs/requirements-docs.txt
+sphinx-build docs docs/_build/html
+```
 
 ## Installation
 
@@ -48,12 +55,13 @@ During ORB install you have already created a folder name `orb-stable`. You can 
 ```bash
 cd path/to/orb-stable
 git clone https://github.com/thomasorb/orbs.git
+cd orbs
 python setup.py install # not for developer
 ```
 **(developer only)**
 ```bash
 cd
-echo '/absolute/path/to/orb-stable/orbs' >> miniconda3/envs/orb3/lib/python3.7/site-packages/conda.pth
+echo '/absolute/path/to/orb-stable/orbs' >> ~/miniconda3/envs/orb3/lib/python3.10/site-packages/conda.pth
 ```
 
 Test it:

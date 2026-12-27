@@ -97,16 +97,15 @@ class Orbs(Tools):
     """Dictionary containg the tuning parameters of some methods
        called by ORBS. The dictionary must contains the full parameter
        name (class.method.parameter_name) and its value. For example :
-       {'InterferogramMerger.find_alignment.BOX_SIZE': 7}. Note that
+       {'InterferogramMerger.compute_correction_vectors.ROBUST_FIT': 1}. Note that
        only some parameters can be tuned. This possibility is
        implemented into the method itself with the method
        :py:meth:`orb.core.Tools._get_tuning_parameter`.
 
-       To set a tuning parameter in the options file use the keyword
-       TUNE followed by the full parameter name and its new value::
+       To set a tuning parameter in the job file use its full name as a
+       keyword, followed by its new value::
 
-          TUNE InterferogramMerger.find_alignment.WARNING_RATIO 0.8
-          TUNE InterferogramMerger.find_alignment.BOX_SIZE_COEFF 7
+          InterferogramMerger.compute_correction_vectors.ROBUST_FIT 1
     """
     
     targets = ['object', 'flat', 'standard', 'laser', 'extphase']
@@ -134,6 +133,9 @@ class Orbs(Tools):
 
         """
         def export_images(option_key, camera, mask_key=None):
+            """Export the images of a list to an HDF5 cube, whose path is added to the
+            options with the suffix .hdf5
+            """
             # export fits frames as an hdf5 cube
 
             # check if the hdf5 cube already
@@ -579,6 +581,8 @@ class Orbs(Tools):
 
     def _get_file_folder_path_hdr(self, camera_number):
         """Return path to the file folder to where reduction files are stored.
+
+        :param camera_number: Camera number (can be 1, 2 or 0 for merged data).
         """
         return ('.' + os.sep + self.options['object_name'] + '_'
                 + self.options['filter_name'] + os.sep
@@ -591,6 +595,8 @@ class Orbs(Tools):
 
     def _get_star_list_path(self, camera_number):
         """Return path to the created list of stars
+
+        :param camera_number: Camera number (can be 1, 2 or 0 for merged data).
         """
         return self._get_file_folder_path_hdr(camera_number) + 'star_list.hdf'
 
@@ -606,11 +612,15 @@ class Orbs(Tools):
 
     def _get_standard_image_path(self, camera_number):
         """Return path to the registered standard image
+
+        :param camera_number: Camera number (can be 1, 2 or 0 for merged data).
         """
         return self._get_file_folder_path_hdr(camera_number) + 'standard_image.hdf5'
 
     def _get_wcs_standard_image_path(self, camera_number):
-        """Return path to the registered standard image
+        """Return path to the standard image with a registered WCS
+
+        :param camera_number: Camera number (can be 1, 2 or 0 for merged data).
         """
         return self._get_file_folder_path_hdr(camera_number) + 'wcs_standard_image.hdf5'
 
@@ -683,8 +693,10 @@ class Orbs(Tools):
         """Return the path to the interferogram cube for each camera
         or the merged interferogram (camera_number = 0)
 
-        :param camera_number: Camera number (can be 1, 2 or 0 
+        :param camera_number: Camera number (can be 1, 2 or 0
           for merged data).
+        :param corrected: (Optional) If True, return the path to the corrected
+          interferogram cube. Not used for the merged data (default False).
         """
         if camera_number == 0:
             return self.indexer.get_path(
@@ -724,6 +736,11 @@ class Orbs(Tools):
 
 
     def get_star_list_path(self, camera_number):
+        """Return the path to the list of stars given in the job file or None if there
+        is none.
+
+        :param camera_number: Camera number (1 or 2)
+        """
         if camera_number not in [1,2]:
             raise Exception('Please choose a correct camera number : 1 or 2')
         
@@ -756,11 +773,16 @@ class Orbs(Tools):
         vectors before computing the spectrum.
 
         Bad frames vectors are created by some processes.
-        
+
         :param camera_number: Camera number.
 
         :param bad_frames_list: (Optional) List of bad frames indexes
           that must be added to the bad frames vector (default None).
+
+        :return: Vector of the size of the interferogram: 1 for a bad frame, else 0.
+
+        .. warning:: The option bad_frames_list currently raises an exception
+          (the function used to check it is not found).
         """
         interf_cube = HDFCube(self._get_interfero_cube_path(camera_number),
                               instrument=self.instrument, ncpus=self.config.NCPUS)
@@ -880,15 +902,18 @@ class Orbs(Tools):
     def compute_alignment_vector(self, camera_number):
         """Run the computation of the alignment vector.
 
-        If no path to a star list file is given 
-        use: :py:meth:`orb.astrometry.Astrometry.detect_stars` 
+        If no path to a star list file is given
+        use: :py:meth:`orb.astrometry.Astrometry.detect_stars`
         method to detect stars.
 
         :param camera_number: Camera number (can be either 1 or 2).
-              
+
         .. seealso:: :meth:`orb.astrometry.Astrometry.detect_stars`
+
         .. seealso:: :meth:`process.RawData.create_alignment_vector`
-        """        
+
+        :return: Performance statistics, see :py:meth:`Performance.print_stats`
+        """
         cube = self._init_raw_data_cube(camera_number)
         perf = Performance(cube, "Alignment vector computation", camera_number,
                            instrument=self.instrument)
@@ -913,8 +938,10 @@ class Orbs(Tools):
 
     def compute_cosmic_ray_maps(self):
         """Run computation of cosmic ray maps.
-        
+
         .. seealso:: :meth:`process.CosmicRayDetector.create_cosmic_ray_maps`
+
+        :return: Performance statistics, see :py:meth:`Performance.print_stats`
         """
         cube = self.compute_alignment_parameters(
             no_star=False, raw=True)
@@ -945,26 +972,18 @@ class Orbs(Tools):
     def compute_interferogram(self, camera_number,
                               no_corr=False):
         """Run the computation of the corrected interferogram from raw
-           frames
+        frames
 
         :param camera_number: Camera number (can be either 1 or 2).
-          
-        :param reject: (Optional) Rejection operation for master
-          frames creation. Can be 'sigclip', 'avsigclip', 'minmax' or
-          None (default 'avsigclip'). See
-          :py:meth:`process.RawData._create_master_frame`.
-        
-        :param combine: (Optional) Combining operation for master
-          frames creation. Can be 'average' or 'median' (default
-          'average'). See
-          :py:meth:`process.RawData._create_master_frame`.
-         
+
         :param no_corr: (Optional) If True, no correction is made and
-          the interferogram cube is just a copy of the raw cube
+          the interferogram cube is just a link to the raw cube of the camera 1
           (default False).
 
-        .. seealso:: :py:meth:`process.RawData.correct`
+        :return: Performance statistics, see :py:meth:`Performance.print_stats`
+          (None if no_corr is True).
 
+        .. seealso:: :py:meth:`process.RawData.correct`
         """
         cube = self._init_raw_data_cube(camera_number)
 
@@ -1039,7 +1058,7 @@ class Orbs(Tools):
         """Calculate the alignment parameters of the camera 2
         relatively to the first one. Transform the images of the
         camera 2 using linear interpolation by default.
-    
+
         :param interp_order: (Optional) Interpolation order (Default 1.).
 
         :param no_star: (Optional) If the cube does not contain any star, the
@@ -1050,8 +1069,12 @@ class Orbs(Tools):
         :param laser: (Optional) If the cube is a laser source, the
           frames can be aligned with a brute force algorithm (default
           False).
-                         
+
         .. seealso:: :py:meth:`process.InterferogramMerger.transform`
+
+        :return: Performance statistics, see :py:meth:`Performance.print_stats`
+
+        .. warning:: The option laser currently raises a NotImplementedError.
         """
         if laser: no_star = True
 
@@ -1070,16 +1093,21 @@ class Orbs(Tools):
 
     def compute_alignment_parameters(self, no_star=False, raw=False, laser=False):
         """Compute alignement parameters between cubes and return a
-        :py:class:`process.InterferogramMerger instance`.
+        :py:class:`process.InterferogramMerger` instance.
 
         :param no_star: (Optional) If the cube does not contain any star, the
           transformation is made using the default alignment
           parameters (recorded in the configuration file :
           'data/config.orb') (default False).
-    
+
+        :param raw: (Optional) If True, the raw cubes are used and a
+          :py:class:`process.CosmicRayDetector` is returned (default False).
+
         :param laser: (Optional) If the cube is a laser source, the
           frames can be aligned with a brute force algorithm (default
           False).
+
+        .. warning:: The option laser currently raises a NotImplementedError.
 
         .. seealso:: :py:meth:`process.InterferogramMerger.find_alignment`
         """
@@ -1160,17 +1188,19 @@ class Orbs(Tools):
         
         """Merge the images of the camera 1 with the transformed
         images of the camera 2.
-        
+
         :param add_frameB: (Optional) If False use the images of the
           camera 2 only to correct for the variations of the sky
-          transmission. Default True. 
-    
+          transmission. Default True.
+
         :param smooth_vector: (Optional) If True smooth the obtained
           correction vector with a gaussian weighted moving average.
           Reduce the possible high frequency noise of the transmission
           function. (Default True).
-         
+
         .. seealso:: :meth:`process.InterferogramMerger.merge`
+
+        :return: Performance statistics, see :py:meth:`Performance.print_stats`
         """
         # get cubes path
         interf_cube_path_1 = self.indexer.get_path(
@@ -1226,8 +1256,11 @@ class Orbs(Tools):
         :param get_calibration_laser_spectrum: (Optional) If True
           output the computed calibration laser spectrum cube for
           checking purpose (Default False)
-          
+
         .. seealso:: :meth:`process.CalibrationLaser.create_calibration_laser_map`
+
+        :return: Performance statistics, see :py:meth:`Performance.print_stats`
+          (None if a calibration laser map is given in the job file).
         """
         if 'calibration_laser_map_path' in self.options:
             logging.warn('A path to a calibration laser map has already been given ({}), this step is skipped.'.format(
@@ -1290,26 +1323,27 @@ class Orbs(Tools):
                          no_star=False):
 
         """Compute a spectral cube from an interferogram cube.
-     
-        :param apodization_function: (Optional) Apodization
-          function. Default None.
-    
+
+        :param camera_number: Camera number (can be 1, 2 or 0 for merged data).
+
+        :param apodization_function: (Optional) Apodization function. It is checked
+          but it is not applied to the interferograms (default None).
+
         :param phase_correction: (Optional) If False, no phase
           correction will be done and the resulting spectrum will be
-          the absolute value of the complex spectrum (default True).
+          the absolute value of the complex spectrum. It currently fails, see
+          :py:meth:`process.Interferogram.compute_spectrum` (default True).
 
-        :param wave_calibration: (Optional) If True
-          wavenumber/wavelength calibration is done (default False).
+        :param wave_calibration: (Optional) Must be False. The calibration is done by
+          :py:meth:`~Orbs.calibrate_spectrum` (default False).
 
-        :param no_star: (Optional) If True, the cube is considered to
-          have been computed without the star dependant processes so
-          that the interferogram could not be corrected for sky
-          transmission variations. The interferogram cube used will
-          thus be the uncorrected one (default False).
+        :param no_star: (Optional) Not used: the corrected interferogram cube is
+          always used (default False).
+
+        :return: Performance statistics, see :py:meth:`Performance.print_stats`
 
         .. seealso:: :meth:`process.Interferogram.compute_spectrum`
-        .. seealso:: :meth:`orb.utils.transform_interferogram`
-        """        
+        """
         # get cube path
         cube_path = self._get_interfero_cube_path(
             camera_number, corrected=True)
@@ -1376,7 +1410,7 @@ class Orbs(Tools):
         Phase maps are maps of the coefficients of a polynomial or
         model fit to the phase. The dimensions of a phase map are the
         same as the dimensions of the frames of the phase cube.
-        
+
         :param camera_number: Camera number (must be 1, 2 or 0 for
           merged data).
 
@@ -1385,9 +1419,10 @@ class Orbs(Tools):
           that the interferogram could not be corrected for sky
           transmission variations. The interferogram cube used will
           thus be the uncorrected one (default False).
-        
+
         .. seealso:: :meth:`process.Phase.create_phase_maps`
-        
+
+        :return: Performance statistics, see :py:meth:`Performance.print_stats`
         """
         FIT_ORDER = 1
         
@@ -1418,9 +1453,17 @@ class Orbs(Tools):
         return perf_stats
 
     def _get_standard_image(self, spectrum):
-        """register standard image
+        """Create and register the image of the standard star used for the flux
+        calibration. The images of both cameras are aligned and added. Each file which
+        already exists is used as is.
+
+        :param spectrum: Not used
+
+        :return: Path to the registered image, or None if the paths to the standard
+          images are not in the job file or if the registration failed.
         """
         def _create_image(cubepath, camera_number):
+            """Create the mean image of a standard star cube, or load it if it exists"""
             path = self._get_standard_image_path(camera_number)
             if os.path.exists(path):
                 logging.warning('standard image for camera {} already computed. To recompute it please remove {}'.format(camera_number, path))
@@ -1495,7 +1538,11 @@ class Orbs(Tools):
         
     def _compute_wcs(self, camera_number, wcs_calibration=True):
         """Register deep frame and compute wcs
-        """    
+
+        :param camera_number: Camera number (can be 1, 2 or 0 for merged data).
+        :param wcs_calibration: (Optional) If False the deep frame is written with an
+          approximate WCS deduced from the options (default True).
+        """
         if os.path.exists(self._get_wcs_deep_frame_path()):
             self.indexer.set_file_group(camera_number)
             self.indexer['wcs_deep_frame'] = self._get_wcs_deep_frame_path()
@@ -1545,17 +1592,23 @@ class Orbs(Tools):
         """Calibrate spectrum cube and correct WCS.
 
         :param camera_number: Camera number (can be 1, 2 or
-          0 for merged data).   
+          0 for merged data).
+
+        :param cam1_scale: (Optional) Not used (default False).
 
         :param no_star: (Optional) If True, data is considered to
           contain no star, so no WCS calibration is possible (default
           False).
 
-        :param filter_correction: (Optional) If True, spectral cube
-          will be corrected for filter (default True).
+        :param filter_correction: (Optional) Not used (default True).
 
         :param wcs_calibration: (Optional) If True, WCS calibration is
           intended (default True).
+
+        :param flux_calibration: (Optional) If False the image of the standard star is
+          not used for the flux calibration (default True).
+
+        :return: Performance statistics, see :py:meth:`Performance.print_stats`
 
         .. seealso:: :py:class:`process.Spectrum`
         """
@@ -1604,6 +1657,15 @@ class Orbs(Tools):
 
 
     def extract_standard_spectrum(self, wcs_calibration=True):
+        """Extract the spectrum of a standard star from the interferogram cubes of both
+        cameras.
+
+        :param wcs_calibration: (Optional) If True the position of the star is
+          obtained from the WCS and its coordinates, and it is then fitted. If False
+          the target position given in the options is used (default True).
+
+        .. seealso:: :py:meth:`process.InterferogramMerger.extract_star_spectrum`
+        """
 
         im = orb.image.Image(self._get_wcs_deep_frame_path())
         
@@ -1779,8 +1841,7 @@ class Performance(Tools):
                 resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss)
         
     def print_stats(self):
-        """
-        Print performance statistics about the whole running process
+        """Print performance statistics about the whole running process
         and it's children processes.
 
         .. warning:: The Max memory used can be largely overestimated
@@ -1788,6 +1849,8 @@ class Performance(Tools):
           reduction process and not for the running function. To have
           a good idea of the maximum memory used by a single function
           run this function for a single reduction step.
+
+        :return: A dict with the keys max-mem (Mb), total-time (s) and quad-nb.
         """
         total_time = time.time() - self._start_time
         pix_nb = float(self._sx * self._sy * self._sz)

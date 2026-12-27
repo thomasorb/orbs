@@ -20,6 +20,14 @@
 ## You should have received a copy of the GNU General Public License
 ## along with ORB.  If not, see <http://www.gnu.org/licenses/>.
 
+"""
+Fit a model of the interferometer on a calibration laser map::
+
+  orbs-fit-calibration-laser-map sitelle map.fits
+
+See :py:func:`orb.utils.image.fit_calibration_laser_map`.
+"""
+
 import sys, os
 from argparse import ArgumentParser
 import argparse
@@ -37,6 +45,12 @@ import orb.utils.image
 ###########################################
     
 def main(args):
+    """Fit the map and write the results in the folder of the map: fitted map
+    (.fit.fits), residual (.fit.residual.fits), optical model (.fit.model.fits) and
+    wavefront error (.fit.wavefront.fits).
+
+    :param args: Arguments of the command line (argparse.Namespace)
+    """
     Logger().start_logging()
     to = Tools(instrument=args.instrument_mode)
     calib_map = orb.utils.io.read_fits(args.calibration_laser_map_path)

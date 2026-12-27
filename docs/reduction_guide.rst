@@ -4,6 +4,10 @@
  ORBS Reduction Guide (Outdated)
 ================================
 
+.. warning:: This guide was written for the first versions of ORBS. The format of the option
+   file and the commands have changed: see :doc:`job_file`. The explanations on the choice of the
+   spectral axis and on the apodization are still useful.
+
 .. contents::
 
 
@@ -31,7 +35,7 @@ Many parameters must be passed to ORBS for a reduction. An option file
 is just a list of these parameters recorded into a text file, each
 line being made of a keyword and its value, e.g.:
 
-.. code-block:: python
+.. code-block:: none
 
    OBJECT M1-67 # Object name
    FILTER SPIOMM_R # Filter
@@ -212,7 +216,7 @@ Sometimes it can be useful to restart a reduction from a particular
 step in order to change the reduction output type (or because of an
 error, but in this case, the *resume* operation is generally better
 see :ref:`other-operations`). This can be achieved with the option
-:option:`--step` followed by the step number, e.g.::
+``--step`` followed by the step number, e.g.::
 
   orbs options.opt start --step 11
 
@@ -246,18 +250,18 @@ Other operations with orbs command
 
 Other operations are possible with the orbs command:
 
-:option:`resume`: Resume the last reduction process launched. If all
+``resume``: Resume the last reduction process launched. If all
 the steps have been done, the output file is written again on the root
 folder::
           
   orbs options.opt resume
 
-:option:`clean`: Clean the directory from the files created during the
+``clean``: Clean the directory from the files created during the
 reduction::
           
   orbs options.opt clean
 
-:option:`status`: Display the status (:ref:`road-map` and step status)
+``status``: Display the status (:ref:`road-map` and step status)
 of all the launched reduction processes::
           
   orbs options.opt status
@@ -326,7 +330,7 @@ If the laser cube has been taken with the default observation
 parameters (step, order -- those parameters are defined in the ORB
 configuration file) the only required keyword is **DIRCAL1**:
 
-.. code-block:: python
+.. code-block:: none
 
    ## Laser configuration file
    DIRCAL1 /path/to/the/calibration/laser/folder # Path to the calibration laser folder
@@ -335,7 +339,7 @@ If the observation parameters are not the default ones the keywords
 **SPESTEP** and **SPEORDR** have to be added:
 
 
-.. code-block:: python
+.. code-block:: none
 
    ## Laser configuration file
 
@@ -375,7 +379,7 @@ The required keywords are the same as defined at the section
 and **TARGETY** giving the position of the standard star in the image
 are also required. A minimal option file would be, e.g.:
 
-.. code-block:: python
+.. code-block:: none
 
    OBJECT HD74721 # Object name
    FILTER SPIOMM_R # Filter name
@@ -592,7 +596,7 @@ If your feel more comfortable with dispersive spectra (classic ones)
 and you want a cube **designed for eye-checking purpose** add those
 lines to your option file:
 
-.. code-block:: python
+.. code-block:: none
 
    WAVENUMBER 0 # Wavelength axis
    WAVE_CALIB 1 # Spectral calibration
@@ -605,7 +609,7 @@ If you want to use ORCS to extract the parameters or if you simply
 want the **purer and preciser** output to work with (or if you like
 headaches) add those lines to your option file:
 
-.. code-block:: python
+.. code-block:: none
 
    WAVENUMBER 1 # Wavenumber axis
    WAVE_CALIB 0 # No spectral calibration
