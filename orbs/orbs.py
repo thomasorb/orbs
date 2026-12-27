@@ -305,12 +305,6 @@ class Orbs(Tools):
                 if not silent:
                     logging.warn('Calibration laser wavelength (CALIB_NM_LASER) read from calibration laser map header: {}'.format(self.config['CALIB_NM_LASER']))
                
-        # Get tuning parameters
-        # self.tuning_parameters = self.optionfile.get_tuning_parameters()
-        # for itune in self.tuning_parameters:
-        #     if not silent:
-        #         logging.warn("Tuning parameter %s changed to %s"%(
-        #             itune, self.tuning_parameters[itune]))
         self.tuning_parameters = dict(self.jobfile.raw_params)
         for itune in self.tuning_parameters:
             if not silent:
@@ -649,15 +643,6 @@ class Orbs(Tools):
         """
         return (self._get_root_data_path_hdr(0) + 'standard_spectrum.hdf5')
 
-    def _get_extracted_source_spectra_path(self, camera_number):
-        """Return path to the source spectra
-        
-        :param camera_number: Camera number (must be 1, 2 or 0 for
-          merged data).
-        """
-        return (self._get_root_data_path_hdr(camera_number)
-                + 'extracted_source_spectra.fits')
-    
     def _init_raw_data_cube(self, camera_number):
         """Return instance of :class:`orbs.process.RawData` class
 
@@ -689,7 +674,6 @@ class Orbs(Tools):
                 raise Exception("No image list file for camera 2 given, please check option file")
         else:
             raise Exception("Camera number must be either 1 or 2, please check 'camera_number' parameter")
-            return None
         
         cube.params.reset('camera', camera_number)
         return cube
@@ -718,60 +702,6 @@ class Orbs(Tools):
         else: raise Exception('Camera number must be 0, 1 or 2')
 
 
-    def _get_phase_fit_order(self):
-        """Return phase fit order from the filter file"""
-        fit_order = FilterFile(
-            self.options["filter_name"]).get_phase_fit_order()
-        if fit_order is not None:
-            return fit_order
-        else:
-            return self.config["PHASE_FIT_DEG"]
-
-    def _get_source_list(self):
-        """Return the list of sources positions (option file keyword
-        SOURCE_LIST_PATH), the position of the standard target if
-        target is set to 'standard', the list of autodetected stars of
-        target is set to 'extphase'.
-        """
-
-        if self.target == 'standard':
-            source_list = [[self.options['target_x'], self.options['target_y']]]
-            logging.info('Standard target position loaded'.format(len(source_list)))
-            
-        elif self.target == 'extphase':
-            cube = self._init_raw_data_cube(1)
-            star_list_path, mean_fwhm_pix = self.detect_stars(
-                cube, 0, return_fwhm_pix=True)
-            source_list = orb.utils.astrometry.load_star_list(star_list_path)
-            
-        else: # standard target
-            source_list = list()
-            if not 'source_list_path' in self.options:
-                raise Exception('A list of sources must be given (option file keyword SOURCE_LIST_PATH)')
-            with orb.utils.io.open_file(self.options['source_list_path'], 'r') as f:
-                for line in f:
-                    x,y = line.strip().split()[:2]
-                    source_list.append([float(x),float(y)])
-            
-            logging.info('Loaded {} sources to extract'.format(len(source_list)))
-  
-            
-        return source_list
-        
-    def _get_standard_name(self, std_path):
-        """Return value associated to keyword 'OBJECT'
-
-        :param std_path: Path to the file containing the standard.    
-        """
-        raise NotImplementedError('remove me please. at least if the file is a fits file')
-        if 'hdf5' in std_path:
-            cube = HDFCube(std_path, instrument=self.instrument, ncpus=self.config.NCPUS)
-            hdr = cube.get_frame_header(0)
-        else:
-            hdr = orb.utils.io.read_fits(std_path, return_hdu_only=True).header
-        return ''.join(hdr['OBJECT'].strip().split()).upper()
-        
-   
     def _is_balanced(self, camera_number):
         """Return True if the camera is balanced.
 
@@ -1012,13 +942,6 @@ class Orbs(Tools):
         del cube, perf
         return perf_stats
 
-    def _get_init_fwhm_pix(self):
-        """Return init FWHM of the stars in pixels"""
-        return (float(self.config['INIT_FWHM'])
-                * float(self.config['CAM1_DETECTOR_SIZE_X'])
-                / float(self.config['FIELD_OF_VIEW_1'])
-                / 60.)
-
     def compute_interferogram(self, camera_number,
                               no_corr=False):
         """Run the computation of the corrected interferogram from raw
@@ -1214,7 +1137,7 @@ class Orbs(Tools):
                         self.indexer['merged.alignment_parameters'])
                     cube.dx, cube.dy, cube.dr, cube.da, cube.db = alignment_parameters[:5]
                     cube.rc = alignment_parameters[5:7]
-                    cube.zoom_factor = alignment_parameters[7:8]
+                    cube.zoom_factor = alignment_parameters[7]
                     
                     logging.info('alignment parameters: dx {:.2f}, dy {:.2f}, dr {:.2f}, da {:.2f}, db {:.2f}, rcx {:.2f}, rcy {:.2f}, z {:.2f}'.format(
                         *alignment_parameters))
@@ -1391,13 +1314,6 @@ class Orbs(Tools):
         cube_path = self._get_interfero_cube_path(
             camera_number, corrected=True)
                       
-        # Get final bad frames vector
-        ## if 'bad_frames' in self.options:
-        ##     bad_frames_list = self.options['bad_frames']
-        ## else: bad_frames_list = None
-        ## bad_frames_vector = self.create_bad_frames_vector(
-        ##     camera_number,
-        ##     bad_frames_list=bad_frames_list)
         
         # init cube
         self.options["camera_number"] = camera_number
@@ -1701,7 +1617,7 @@ class Orbs(Tools):
             target_x, target_y = im.find_object(is_standard=True)
             logging.info('standard position guessed from astrometry solution: ({:.1f},{:.1f})'.format(target_x, target_y))
             fit = im.fit_stars([[target_x, target_y]])
-            target_x, target_y = float(fit.x), float(fit.y)
+            target_x, target_y = fit.x.values[0], fit.y.values[0]
             logging.info('standard position fitted: ({:.1f},{:.1f})'.format(target_x, target_y))
         
         crop = im.crop(target_x, target_y, 45)
@@ -1779,13 +1695,6 @@ class Orbs(Tools):
         shutil.copyfile(phase_maps_path, exported_path)
         logging.info('Flat phase maps exported at {}'.format(exported_path))
 
-        # high_order_phase_path = self.indexer.get_path(
-        #     'high_order_phase', file_group=camera_number)
-
-        # exported_path = ('.' + os.sep + os.path.split(str(high_order_phase_path))[-1])
-
-        # shutil.copyfile(high_order_phase_path, exported_path)
-        # logging.info('High order phase file exported to {}'.format(exported_path))
 
     def export_calibrated_spectrum_cube(self, camera_number):
         """Extract a calibrated spectrum cube from the 'frame-divided'
@@ -1896,4 +1805,3 @@ class Performance(Tools):
         return {'max-mem': max_mem / 1000.,
                 'total-time': total_time,
                 'quad-nb': self._quad_nb}
-        

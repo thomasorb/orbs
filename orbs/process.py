@@ -32,13 +32,12 @@ import orb.core
 import orb.cube
 import orb.utils.fft
 import orb.fft
-import orb.utils.filters
 import orb.utils.spectrum
 import orb.utils.image
 import orb.utils.misc
 import orb.utils.photometry
+import orb.utils.stats
 import orb.utils.io
-import orb.cutils
 import orb.fit
 import orb.photometry
 
@@ -188,7 +187,7 @@ class CubeMask(object):
         cr_map_file = orb.cube.Cube(cr_map_path)
         if cr_map_file.shape != self.shape:
             raise TypeError('Cosmic ray map must have shape {} but has shape {}'.format(
-                self.shape, cr_map.shape))
+                self.shape, cr_map_file.shape))
 
         if alignment_parameters_path is not None:
             if not isinstance(alignment_parameters_path, str):
@@ -202,7 +201,7 @@ class CubeMask(object):
             if alignment_parameters_path is not None:
                 masked_pixels = np.array(masked_pixels, dtype=float).T
                 for ipix in range(masked_pixels.shape[0]):                        
-                    masked_pixels[ipix,:] = orb.cutils.transform_B_to_A(
+                    masked_pixels[ipix,:] = orb.utils.image.transform_B_to_A(
                         masked_pixels[ipix, 0], masked_pixels[ipix, 1],
                         dx, dy, dr, da, db, rcx, rcy, zx, zy)
                     
@@ -286,10 +285,6 @@ class RawData(orb.cube.InterferogramCube):
         """Return the default path to a HDF5 cube of the cosmic rays."""
         return self._data_path_hdr + "cr_map.hdf5"
     
-    def _get_hp_map_path(self):
-        """Return the default path to the hot pixels map."""
-        return self._data_path_hdr + "hp_map.fits"
-
     def _get_deep_frame_path(self):
         """Return the default path to the deep frame."""
         return self._data_path_hdr + "deep_frame.fits"
@@ -320,7 +315,6 @@ class RawData(orb.cube.InterferogramCube):
                 return alignment_vector
             else:
                 raise Exception("Alignment vector dimensions are not compatible")
-                return None
         else:
             logging.warn("Alignment vector not loaded")
             return None
@@ -634,14 +628,6 @@ class CalibrationLaser(orb.cube.InterferogramCube):
                 column_data[ij,np.isnan(column_data[ij,:])] = 0.
 
                 
-                #raise NotImplementedError('new fft transform must be used')
-                ## zpv = orb.utils.fft.transform_interferogram(
-                ##     column_data[ij,:], 1, 1, step, order,
-                ##     '2.0', 0, phase_correction=False,
-                ##     wavenumber=True, return_zp_vector=True)
-                ## spectrum_vector = np.abs(np.fft.fft(zpv)[:zpv.shape[0]/2])
-                ## if (int(order) & 1):
-                ##    spectrum_vector = spectrum_vector[::-1]
                 iinterf = orb.fft.Interferogram(
                     column_data[ij,:], params=params,
                     calib_coeff=1., calib_coeff_orig=1., nm_laser=1.,
@@ -766,14 +752,6 @@ class CalibrationLaser(orb.cube.InterferogramCube):
         orb.utils.io.write_fits(self._get_calibration_laser_map_path(), max_array,
                                 fits_header=self.get_header())
 
-        # Correct non-fitted values by interpolation
-        ## max_array = orb.utils.image.correct_map2d(max_array, bad_value=np.nan)
-        ## max_array = orb.utils.image.correct_map2d(max_array, bad_value=0.)
-
-        ## # Re-Write calibration laser map to disk
-        ## orb.utils.io.write_fits(self._get_calibration_laser_map_path(), max_array,
-        ##                 fits_header=self._get_calibration_laser_map_header(),
-        ##                 overwrite=self.overwrite)
 
         # write fit params
         orb.utils.io.write_fits(
@@ -808,14 +786,6 @@ class Interferogram(orb.cube.InterferogramCube):
         """Return path to the phase cube model"""
         return self._data_path_hdr + 'phase_cube_model.fits'
 
-    def _get_high_order_phase_path(self):
-        """Return path to the high order phase"""
-        return self._data_path_hdr + 'high_order_phase.hdf5'
-
-    def _get_high_order_phase_std_path(self):
-        """Return path to the high order phase std"""
-        return self._data_path_hdr + 'high_order_phase_std.hdf5'
-
     def _get_binned_phase_cube_path(self, abs=False):
         """Return path to the binned phase cube."""
         if not abs:
@@ -843,96 +813,6 @@ class Interferogram(orb.cube.InterferogramCube):
         if not phase: cube_type = "spectrum"
         else: cube_type = "phase"
         return self._data_path_hdr + cube_type + '.hdf5'
-
-    def correct_interferogram(self, transmission_vector_path,
-                              stray_light_vector_path):
-        """Correct an interferogram cube for for variations
-        of sky transmission and stray light.
-
-        :param sky_transmission_vector_path: Path to the transmission
-          vector. All the interferograms of the cube are divided by
-          this vector. The vector must have the same size as the 3rd
-          axis of the cube (the OPD axis).
-
-        :param stray_light_vector_path: Path to the stray light
-          vector. This vector is substracted from the interferograms
-          of all the cube. The vector must have the same size as the
-          3rd axis of the cube (the OPD axis).
-
-        .. note:: The sky transmission vector gives the absorption
-          caused by clouds or airmass variation.
-
-        .. note:: The stray light vector gives the counts added
-          homogeneously to each frame caused by a cloud reflecting
-          light coming from the ground, the moon or the sun.
-
-        .. seealso:: :py:meth:`process.Interferogram.create_correction_vectors`
-        """
-        def _correct_frame(frame, transmission_coeff, stray_light_coeff):
-            if not np.all(frame==0.):
-                return (frame - stray_light_coeff) / transmission_coeff
-            else:
-                return frame
-
-        logging.info('Correcting interferogram')
-
-        # Avoid transmission correction (useful for testing purpose)
-        NO_TRANSMISSION_CORRECTION = bool(int(
-            self._get_tuning_parameter('NO_TRANSMISSION_CORRECTION', 0)))
-        if NO_TRANSMISSION_CORRECTION:
-            logging.warn('No transmission correction')
-            
-        transmission_vector = orb.utils.io.read_fits(transmission_vector_path)
-        if NO_TRANSMISSION_CORRECTION:
-            transmission_vector.fill(1.)
-            
-        stray_light_vector = orb.utils.io.read_fits(stray_light_vector_path)
-        
-        # Multiprocessing server init
-        job_server, ncpus = self._init_pp_server() 
-
-        # creating output hdfcube
-        out_cube = OutHDFCube(self._get_corrected_interferogram_cube_path(),
-                              (self.dimx, self.dimy, self.dimz),
-                              overwrite=self.overwrite)
-        
-        # Interferogram creation
-        progress = orb.core.ProgressBar(self.dimz)
-        for ik in range(0, self.dimz, ncpus):
-            # No more jobs than frames to compute
-            if (ik + ncpus >= self.dimz): 
-                ncpus = self.dimz - ik
-
-            frames = np.empty((self.dimx, self.dimy, ncpus), dtype=float)
-            
-            jobs = [(ijob, job_server.submit(
-                _correct_frame,
-                args=(np.array(self.get_data_frame(ik+ijob)),
-                      transmission_vector[ik+ijob],
-                      stray_light_vector[ik+ijob]),
-                modules=("import logging",
-                         'import numpy as np',)))
-                    for ijob in range(ncpus)]
-
-            for ijob, job in jobs:
-                frames[:,:,ijob] = job()
-                
-            for ijob in range(ncpus):
-                
-                out_cube.write_frame(
-                    ik+ijob,
-                    data=frames[:,:,ijob],
-                    header=self.get_header())
-            progress.update(ik, info="Correcting frame %d"%ik)
-
-        progress.end()
-
-        if self.indexer is not None:
-            self.indexer['corr_interfero_cube'] = (
-                self._get_corrected_interferogram_cube_path())
-            
-        self._close_pp_server(job_server)
-            
 
     def create_phase_maps(self, binning, poly_order):
         """Create phase maps
@@ -1129,13 +1009,12 @@ class Interferogram(orb.cube.InterferogramCube):
                 ispectrum = iinterf.get_spectrum()
                 ispectrum.err = None
                 
-                iphase = Phase(phase_maps_col[ij,:],
-                               axis=phase_maps_axis,
-                               params=phase_maps_params)
-                iphase = iphase.add(high_order_phase.get_phase(
-                    xmin, ymin+ij, axis=phase_maps_axis))
-                
                 if phase_correction:
+                    iphase = Phase(
+                        phase_maps_col[ij,:] + high_order_phase.get_phase(
+                            xmin, ymin+ij, axis=phase_maps_axis, asarr=True),
+                        axis=phase_maps_axis,
+                        params=phase_maps_params)
                     ispectrum.correct_phase(iphase)
                     spectrum_column[ij,:] = np.copy(ispectrum.data)
                 else:
@@ -1228,14 +1107,6 @@ class Interferogram(orb.cube.InterferogramCube):
         if not wavenumber: raise NotImplementedError('Wavenumber computation not implemented')
         
         
-        def get_phase_maps_cols(phase_maps, _x, _y_min, _y_max):            
-            # create phase column
-            phase_maps_cols = np.empty((_y_max - _y_min, np.size(phase_maps.axis)), dtype=float)
-            for ij in range(phase_maps_cols.shape[0]):
-                phase_maps_cols[ij, :] = phase_maps.get_phase(_x, _y_min + ij, unbin=True).data
-
-            return phase_maps_cols
-
         out_cube = orb.cube.RWHDFCube(
             self._get_spectrum_cube_path(phase=phase_cube),
             shape=(self.dimx, self.dimy, self.dimz),
@@ -1246,6 +1117,8 @@ class Interferogram(orb.cube.InterferogramCube):
             reset=True)
         del out_cube
 
+        params = self.params.convert()
+        calib_coeff_map = self.get_calibration_coeff_map()
 
         for iquad in range(0, self.config.DIV_NB**2):
             # multi-processing server init
@@ -1278,8 +1151,6 @@ class Interferogram(orb.cube.InterferogramCube):
                 progress.update(ii, info="Quad %d/%d column : %d"%(
                     iquad+1, self.config.DIV_NB**2, ii))
 
-                params = self.params.convert()
-                calib_coeff_map = self.get_calibration_coeff_map()
                 # jobs creation
                 jobs = [(ijob, job_server.submit(
                     _compute_spectrum_in_column,
@@ -1289,8 +1160,8 @@ class Interferogram(orb.cube.InterferogramCube):
                           iquad_data[ii+ijob,:,:],
                           window_type,
                           phase_correction, wave_calibration,
-                          get_phase_maps_cols(
-                             phase_maps, x_min + ii + ijob, y_min, y_max),
+                          phase_maps.get_phase_column(
+                              x_min + ii + ijob, y_min, y_max, unbin=True),
                           phase_maps.axis,
                           phase_maps.params.convert(),
                           high_order_phase,
@@ -1559,14 +1430,6 @@ class InterferogramMerger(orb.core.Tools):
         """Return the path to the modulation ratio."""
         return self._data_path_hdr + "modulation_ratio.fits"
         
-    def _get_energy_map_path(self):
-        """Return the path to the energy map.
-
-        The energy map is the mean frame from the merged cube. It is
-        useful to check the alignement.
-        """
-        return self._data_path_hdr + "energy_map.fits"
-
     def _get_stray_light_vector_path(self):
         """Return the path to the stray light vector.
 
@@ -1620,14 +1483,6 @@ class InterferogramMerger(orb.core.Tools):
         useful to check the alignement.
         """
         return self._data_path_hdr + "deep_frame.fits"
-
-    def _get_mean_image_path(self, index):
-        """Return the path to the mean image
-
-        The energy map is the mean frame from the merged cube. It is
-        useful to check the alignement.
-        """
-        return self._data_path_hdr + "mean_image_{}.fits".format(index)
 
     def _get_merged_interfero_cube_path(self):
         """Return the default path to the merged interferogram frames."""
@@ -1696,8 +1551,6 @@ class InterferogramMerger(orb.core.Tools):
             
         if HPFILTER: # Filter alignment frames
             logging.warning('Filtering alignment frames')
-            #frameA = orb.utils.image.high_pass_diff_image_filter(frameA, deg=1)
-            #frameB = orb.utils.image.high_pass_diff_image_filter(frameB, deg=1)
             frameA = orb.utils.image.filter_background(frameA)
             frameA = orb.utils.image.low_pass_image_filter(frameA, 5)
             frameA += 100
@@ -1823,7 +1676,7 @@ class InterferogramMerger(orb.core.Tools):
                 modules=("import logging",
                          "numpy as np", 
                          "from scipy import ndimage",
-                         "import orb.cutils"))) 
+                         "import orb.utils.image"))) 
                     for ijob in range(ncpus)]
 
             progress.update(ik, info="transforming : " + str(ik))
@@ -2074,10 +1927,6 @@ merge() method).
         logging.info(
             'mean FWHM of the stars in camera 1: {} arc-seconds'.format(
                 fwhm_arc_A))
-        # fwhm_arc_B = np.nanmedian(star_list_B['fwhm_arc'])
-        # logging.info(
-        #     'mean FWHM of the stars in camera 2: {} arc-seconds'.format(
-        #         fwhm_arc_B))
 
         if not ROBUST_FIT:
             if not os.path.exists(self._get_fit_results_path(1)):
@@ -2132,10 +1981,11 @@ merge() method).
         photom_B_nozpd[:,ext_zpd_min:ext_zpd_max] = np.nan
         
         if optimized_modulation_ratio and FIXED_MODULATION_RATIO is None:
-            modulation_ratio = optimize.fmin_powell(
+            # fmin_powell returns an array of 1 element
+            modulation_ratio = float(np.squeeze(optimize.fmin_powell(
                 photom_diff, [1.0],
                 args=(photom_A_nozpd, photom_B_nozpd, ext_zpd_min, ext_zpd_max),
-                ftol=1e-3, xtol=1e-3, disp=False)
+                ftol=1e-3, xtol=1e-3, disp=False)))
 
 
             flux_error = np.nanmean(
@@ -2320,7 +2170,7 @@ merge() method).
 
         # Normalization of the star transmission vector to 1.5% clip
         nz = np.nonzero(transmission_vector)
-        max_trans = orb.cutils.part_value(transmission_vector[nz], 0.985)
+        max_trans = orb.utils.stats.part_value(transmission_vector[nz], 0.985)
         transmission_vector[nz] /= max_trans
 
         if NO_TRANSMISSION_CORRECTION:
@@ -2594,7 +2444,7 @@ merge() method).
 
         if add_frameB:
             # remove pedestal of flux vector, 1.5% clip
-            stray_light_vector = flux_vector - orb.cutils.part_value(
+            stray_light_vector = flux_vector - orb.utils.stats.part_value(
                 flux_vector[np.nonzero(~np.isnan(flux_vector))], 0.015)
        
             # Save stray light vector
@@ -2626,7 +2476,8 @@ merge() method).
         del out_cube
 
     def extract_star_spectrum(self, x, y):
-        modulation_ratio = float(orb.utils.io.read_fits(self._get_modulation_ratio_path()))
+        modulation_ratio = float(np.squeeze(
+            orb.utils.io.read_fits(self._get_modulation_ratio_path())))
         trans = orb.utils.io.read_fits(self._get_transmission_vector_path())
         star_list_B, fwhm_B = self.cube_B.detect_stars(path=self._get_star_list_path(2))
             
@@ -2735,32 +2586,28 @@ class CosmicRayDetector(InterferogramMerger):
             
 
             ## predetection in frameM
-            fcr_mapdiv = orb.cutils.check_cosmic_rays_neighbourhood(
+            fcr_mapdiv = orb.utils.image.check_cosmic_rays_neighbourhood(
                 framediv, (framediv > PREDETECT_COEFF).astype(np.uint8),
                 PREDETECT_NEI_BOX_SIZE, PREDETECT_NEI_COEFF)
-            #print len(np.nonzero(fcr_mapdiv)[0])
 
             ## detection in frameM
-            fcr_mapM = orb.cutils.detect_cosmic_rays(
+            fcr_mapM = orb.utils.image.detect_cosmic_rays(
                 frameM, np.nonzero(fcr_mapdiv),
                 DETECT_BOX_SIZE, DETECT_COEFF)
-            #print len(np.nonzero(fcr_mapM)[0])
 
             # neighbourhood check
-            fcr_mapM = orb.cutils.check_cosmic_rays_neighbourhood(
+            fcr_mapM = orb.utils.image.check_cosmic_rays_neighbourhood(
                 frameM, fcr_mapM,
                 DETECT_NEI_BOX_SIZE, DETECT_NEI_COEFF)
-            #print 'M', len(np.nonzero(fcr_mapM)[0])
 
             ## detect crs in frame A
-            fcr_mapA = orb.cutils.detect_cosmic_rays(
+            fcr_mapA = orb.utils.image.detect_cosmic_rays(
                 frameA, np.nonzero(fcr_mapM),
                              DETECT_BOX_SIZE, DETECT_COEFF)
             # neighbourhood check
-            fcr_mapA = orb.cutils.check_cosmic_rays_neighbourhood(
+            fcr_mapA = orb.utils.image.check_cosmic_rays_neighbourhood(
                 frameA, fcr_mapA,
                 DETECT_NEI_BOX_SIZE, DETECT_NEI_COEFF)
-            #print 'A', len(np.nonzero(fcr_mapA)[0])
 
             ## detect crs in frame B
             cr_listM = np.nonzero(fcr_mapM)
@@ -2769,7 +2616,7 @@ class CosmicRayDetector(InterferogramMerger):
             cr_listBx = list()
             cr_listBy = list()
             for i in range(len(cr_listM[0])):
-                ixb, iyb = orb.cutils.transform_A_to_B(
+                ixb, iyb = orb.utils.image.transform_A_to_B(
                     cr_listM[0][i], cr_listM[1][i], *params)
                 ixb = int(round(ixb)); iyb = int(round(iyb))
                 if (ixb >= 0 and ixb < frameB.shape[0]
@@ -2779,7 +2626,7 @@ class CosmicRayDetector(InterferogramMerger):
             cr_listB = (cr_listBx, cr_listBy)
 
 
-            fcr_mapB = orb.cutils.detect_cosmic_rays(frameB, cr_listB,
+            fcr_mapB = orb.utils.image.detect_cosmic_rays(frameB, cr_listB,
                                                     DETECT_BOX_SIZE, DETECT_COEFF)
 
             # remove cosmic rays detected near a star
@@ -2794,7 +2641,7 @@ class CosmicRayDetector(InterferogramMerger):
                     0, fcr_mapA.shape[0], 0, fcr_mapA.shape[1])
                 fcr_mapA[xmin:xmax, ymin:ymax] = 0
 
-                ixb, iyb = orb.cutils.transform_A_to_B(
+                ixb, iyb = orb.utils.image.transform_A_to_B(
                     star_list[istar, 0], star_list[istar, 1], *params)
                 xmin, xmax, ymin, ymax = orb.utils.image.get_box_coords(
                     ixb, iyb, int(3.*fwhm_pix)+1,
@@ -2802,7 +2649,7 @@ class CosmicRayDetector(InterferogramMerger):
                 fcr_mapB[xmin:xmax, ymin:ymax] = 0
 
             # neighbourhood check
-            fcr_mapB = orb.cutils.check_cosmic_rays_neighbourhood(
+            fcr_mapB = orb.utils.image.check_cosmic_rays_neighbourhood(
                 frameB, fcr_mapB,
                 DETECT_NEI_BOX_SIZE, DETECT_NEI_COEFF)
 
@@ -2867,7 +2714,7 @@ class CosmicRayDetector(InterferogramMerger):
                 modules=("import logging",
                          "import numpy as np", 
                          "from scipy import ndimage",
-                         "import orb.cutils"))) 
+                         "import orb.utils.image"))) 
                     for ijob in range(ncpus)]
 
             for ijob, job in jobs:
@@ -2899,7 +2746,7 @@ class CosmicRayDetector(InterferogramMerger):
                       alignment_vector_1[ik+ijob, 1]),
                 modules=("import logging",
                          "import numpy as np", 
-                         "import orb.cutils",
+                         "import orb.utils.image",
                          "import orb.utils.image",
                          "import orb.utils.stats",
                          "import warnings"))) 
@@ -3184,5 +3031,3 @@ class Spectrum(orb.cube.SpectralCube):
         if self.indexer is not None:
             self.indexer['calibrated_spectrum_cube'] = (
                 self._get_calibrated_spectrum_cube_path())
-
-
