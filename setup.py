@@ -1,4 +1,4 @@
-from setuptools import setup, Extension, find_packages
+from setuptools import setup, find_packages
 import io
 import codecs
 import os
@@ -11,7 +11,7 @@ packages = find_packages(where=".")
 
 here = os.path.abspath(os.path.dirname(__file__))
 
-with io.open(os.path.join(here, 'README.rst'), encoding='utf-8') as f:
+with io.open(os.path.join(here, 'README.md'), encoding='utf-8') as f:
     long_description = f.read()
     
 
@@ -31,15 +31,14 @@ setup(
     package_dir={"": "."},
     include_package_data=True,
     package_data={
-        '':['LICENSE.txt', '*.rst', '*.txt', 'docs/*', '*.pyx'],
-        'orbs':['data/*', '*.pyx']},
+        '':['LICENSE.txt', '*.rst', '*.txt', 'docs/*'],
+        'orbs':['data/*']},
     exclude_package_data={
-        '': ['*~', '*.so', '*.pyc'],
-        'orbs':['*~', '*.so', '*.pyc', '*.c']},
+        '': ['*~', '*.pyc'],
+        'orbs':['*~', '*.pyc']},
     platforms='any',
     classifiers = [
         'Programming Language :: Python',
-        'Programming Language :: Cython',
         'Development Status :: 4 - Beta',
         'Natural Language :: English',
         'License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)',

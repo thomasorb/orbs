@@ -203,7 +203,7 @@ class JobFile(object):
 
         # get dark exposition time
         if len(self.raw_params['DARK']) > 0:
-            dark_hdr = to.read_fits(
+            dark_hdr = orb.utils.io.read_fits(
                 self.raw_params['DARK'][0], return_hdu_only=True).header
             self.params['dark_time'] = float(dark_hdr['EXPTIME'])
 

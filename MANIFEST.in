@@ -1,13 +1,7 @@
-recursive-include orbs/ *.pyx
-
-
 #documentation
 recursive-include docs/_build/html *
 
 #Misc
 include LICENSE.txt
-include README.rst
-include requirements.txt
+include README.md
 
-recursive-exclude orbs/ *.c
-recursive-exclude orbs/ *.so

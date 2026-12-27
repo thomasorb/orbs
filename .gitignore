@@ -9,3 +9,6 @@ build/
 orbs.egg-info/
 .eggs/
 .idea/
+__pycache__/
+*.nbi
+*.nbc
