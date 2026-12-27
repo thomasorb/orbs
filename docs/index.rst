@@ -12,8 +12,8 @@ ORBS Documentation
    :align: center
 
 .. topic:: Welcome to ORBS documentation !
-   
-  **ORBS** (*Outil de Réduction Binoculaire pour* SITELLE_) is a data reduction software created to process data obtained with SITELLE_. Is it the reduction software used by the CFHT_.
+
+   **ORBS** (*Outil de Réduction Binoculaire pour* SITELLE_) is a data reduction software created to process data obtained with SITELLE_. It is the reduction software used by the CFHT_.
 
 
 .. contents::
@@ -25,7 +25,7 @@ Installation instructions can be found on Github:
 
 https://github.com/thomasorb/orbs
 
-  
+
 Reduction Guide
 ---------------
 
@@ -34,16 +34,18 @@ process and giving hints on how to handle and check the outputs.
 
 .. toctree::
    :maxdepth: 2
-	      
+
+   job_file
    calibration_laser_map.ipynb
    standard_spectrum.ipynb
+   phase_cube.ipynb
    science_cube.ipynb
-   
+
 
 Old Reduction Guide (outdated)
 ------------------------------
 
-This is the old reduction guide. Some infos are oudated but most of it
+This is the old reduction guide. Some infos are outdated but most of it
 is still useful to understand the underlying core concepts.
 
 .. toctree::

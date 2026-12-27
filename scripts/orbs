@@ -54,11 +54,23 @@ import warnings
 ##############################################################
 
 def get_to(args):
+    """Return an orb.core.Tools instance for the instrument of the command line"""
     to = Tools(instrument=args.instrument_mode)
     return to
 
 def init_orbs(args, target, silent=False, fast_init=False):
-    # load job file and init Orbs class
+    """Load the job file and return an :py:class:`orbs.orbs.Orbs` instance.
+
+    :param args: Arguments of the command line
+
+    :param target: Target of the reduction ('object', 'flat', 'standard', 'laser' or
+      'extphase')
+
+    :param silent: (Optional) If True, nothing is printed (default False).
+
+    :param fast_init: (Optional) If True, the data files are not checked (default
+      False).
+    """
     return Orbs(args.job_file_path, target,
                 instrument=args.instrument_mode,
                 fast_init=fast_init,
@@ -66,6 +78,7 @@ def init_orbs(args, target, silent=False, fast_init=False):
                 silent=silent)
 
 def status(args):
+    """Print the state of the steps of all the reductions started with the job file"""
     # log in record file
     recfile = RecordFile(args.job_file_path)
     print(recfile.records)
@@ -80,10 +93,17 @@ def status(args):
         rm.print_status()
 
 def report(args):
+    """Create the PDF report (see :py:class:`orbs.report.Reporter`)"""
     # make a report
     reporter = orbs.report.Reporter(args.job_file_path, args.instrument_mode, fast=args.fast)
         
 def resume(args, parser):
+    """Run the last command again, from the last completed step.
+
+    :param args: Arguments of the command line
+
+    :param parser: Parser of the command line, used to read the recorded command
+    """
     recfile = RecordFile(args.job_file_path)
     if len(recfile.records) < 1:
         raise Exception('No reduction process to resume')
@@ -92,7 +112,9 @@ def resume(args, parser):
 
 
 def clean(args):
+    """Remove the temporary folder, the log, the index and the record file"""
     def remove(path):
+        """Remove a file or a folder if it exists"""
         if os.path.exists(path):
             if os.path.isdir(path):
                 logging.info('removing directory {}'.format(path))
@@ -116,6 +138,10 @@ def clean(args):
     logging.info('Working directory clean')
 
 def get_data(jobfile, args):
+    """Download the files of the job from the CADC.
+
+    .. warning:: Not finished: the list of the files to download is always empty.
+    """
     print(list(jobfile.raw_params.keys()))
     files = list()
     for ipath in ['OBS', 'STDIM', 'FLAT']:
@@ -124,6 +150,7 @@ def get_data(jobfile, args):
     orb.utils.cadc.get_cadc_data(to_download)
     
 def get_logfile_name(args):
+     """Return the name of the log file"""
      return os.path.basename(args.job_file_path) + '.log'
 
 def start(args, resume=False):
@@ -131,6 +158,9 @@ def start(args, resume=False):
 
     :param args: Namespace object containing the passed argments
       returned by the function ArgParse.parse_args().
+
+    :param resume: (Optional) If True, start from the last completed step (default
+      False).
     """
     
     start_time = time.time()
@@ -263,6 +293,13 @@ def start(args, resume=False):
 
 
 def add_all_operations(instrument_parser, epilog):
+    """Add the arguments and the operations (start, resume, clean, get-data, status,
+    report) to the parser of an instrument.
+
+    :param instrument_parser: Parser of the instrument
+
+    :param epilog: Text written at the end of the help of the operation start
+    """
 
     instrument_parser.add_argument(
         'job_file_path', action='store',

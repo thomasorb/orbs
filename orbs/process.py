@@ -61,6 +61,11 @@ import time
 #### CLASS CubeMask #############################
 #################################################
 class CubeMask(object):
+    """Mask of the bad data of a cube: cosmic rays, bad regions and bad frames.
+
+    .. note:: The cosmic rays are recorded both by frame and by spectrum so that
+      the mask of a frame or of a spectrum can be obtained rapidly.
+    """
 
     def __init__(self, shape):
         """Init CubeMask class
@@ -181,7 +186,7 @@ class CubeMask(object):
 
         :param cr_map_path: Path to the cosmic ray map
 
-        :param alignment_parameters: Path to a file containing the
+        :param alignment_parameters_path: (Optional) Path to a file containing the
           alignement parameters (dx, dy, dr, da, db, crx, cry, zx, zy)
         """
         cr_map_file = orb.cube.Cube(cr_map_path)
@@ -213,12 +218,19 @@ class CubeMask(object):
 
 
     def load_ds9_region_file(self, reg_path):
-        """Load a ds9 region file as a mask"""
+        """Load a ds9 region file as a mask
+
+        :param reg_path: Path to the region file
+        """
         self.bad_region[orb.utils.misc.get_mask_from_ds9_region_file(
             reg_path, (0, self.dimx), (0, self.dimy), integrate=True)] = True
 
     def load_bad_frames(self, bad_frames_list):
-        """Load a list of bad frames indexes"""
+        """Load a list of bad frames indexes
+
+        :param bad_frames_list: Indexes of the bad frames. Must be a 1d
+          numpy.ndarray.
+        """
         orb.utils.validate.is_iterable(bad_frames_list)
 
         if (np.any(bad_frames_list >= self.dimz)
@@ -304,8 +316,10 @@ class RawData(orb.cube.InterferogramCube):
             
     def _load_alignment_vector(self, alignment_vector_path):
         """Load the alignment vector.
-          
+
         :param alignment_vector_path: Path to the alignment vector file.
+
+        :return: The alignment vector or None if the file does not exist.
         """
         logging.info("Loading alignment vector")
         alignment_vector = orb.utils.io.read_fits(alignment_vector_path, no_error=True)
@@ -390,7 +404,11 @@ class RawData(orb.cube.InterferogramCube):
           HDF5 cube, if none given the default path is used.
           
         :param alignment_vector_path: (Optional) Path to the alignment
-          vector file, if none given the default path is used.                    
+          vector file, if none given the default path is used.
+
+        .. note:: The corrected cube and its deep frame are written to the
+          disk. If no cosmic ray map can be found or if the alignment vector
+          does not exist, the corresponding correction is skipped.                    
         """
         
         master_bias = None
@@ -460,6 +478,7 @@ class RawData(orb.cube.InterferogramCube):
 
 
         def detrend(iframe, instrument, config, params, bias, dark, flat, shift, crm):
+            """Correct one frame, see :py:meth:`orb.image.Image.detrend`"""
             import warnings
             warnings.simplefilter('ignore')
             
@@ -787,7 +806,10 @@ class Interferogram(orb.cube.InterferogramCube):
         return self._data_path_hdr + 'phase_cube_model.fits'
 
     def _get_binned_phase_cube_path(self, abs=False):
-        """Return path to the binned phase cube."""
+        """Return path to the binned phase cube.
+
+        :param abs: (Optional) If True, path to the amplitude cube (default False).
+        """
         if not abs:
             return self._data_path_hdr + "binned_phase_cube.hdf5"
         return self._data_path_hdr + "binned_phase_cube.abs.hdf5"
@@ -816,6 +838,12 @@ class Interferogram(orb.cube.InterferogramCube):
 
     def create_phase_maps(self, binning, poly_order):
         """Create phase maps
+
+        The steps are: binning of the interferogram cube, computation of the binned
+        phase cube, iterative polynomial fit of the phase and computation of the phase
+        model. The high order phase is taken from the external phase of the filter. A
+        step is skipped if its output file already exists and if none of the
+        preceding steps has been done again.
 
         :param binning: Interferogram cube is binned before to
           accelerate computation.
@@ -927,38 +955,34 @@ class Interferogram(orb.cube.InterferogramCube):
         frames. Can be used to compute spectrum for camera 1, camera 2
         or merged interferogram.
 
-        :param window_type: (Optional) Apodization window to be used
-          (Default None, no apodization)
-
         :param phase_correction: (Optional) If False, no phase
           correction will be done and the resulting spectrum will be
-          the absolute value of the complex spectrum (default True).
+          the absolute value of the complex spectrum. It currently raises an
+          exception because the phase maps are not loaded (default True).
 
-        :param phase_cube: (Optional) If True, only the phase cube is
-          returned (default False).
+        :param bad_frames_vector: (Optional) Not used (default None).
+
+        :param window_type: (Optional) Apodization window. Not used: the spectra are
+          never apodized (default None).
+
+        :param phase_cube: (Optional) Must be False, the computation of the phase cube
+          is not implemented (default False).
 
         :param phase_maps_path: (Optional) Path to the HDF5 phase map
           file.
 
-        :param high_order_phase_path: (Optional) Path to an HDF5 phase
-          file.
-      
-        :param balanced: (Optional) If False, the interferogram is
-          considered as unbalanced. It is flipped before its
-          transformation to get a positive spectrum. Note that a
-          merged interferogram is balanced (default True).
-              
-        :param wavenumber: (Optional) If True, the returned spectrum
-          is projected onto its original wavenumber axis (emission
-          lines and especially unapodized sinc emission lines are thus
-          symetric which is not the case if the spectrum is projected
-          onto a, more convenient, regular wavelength axis) (default
-          False).
+        :param wave_calibration: (Optional) Must be False, the calibration is done by
+          :py:meth:`Spectrum.calibrate` (default False).
 
-        :param wave_calibration: (Optional) If True wavelength
-          calibration is done (default False).
+        :param balanced: (Optional) Not used: the polarity of the spectrum is
+          tested on the central pixels and corrected with the phase (default True).
 
-        """        
+        :param wavenumber: (Optional) Must be True: the spectra are always computed
+          on their original wavenumber axis (default False).
+
+        .. note:: Interferograms with more than half of their samples equal to zero or
+          NaN are not transformed.
+        """
         def _compute_spectrum_in_column(params, calibration_coeff_map_column,
                                         data,
                                         window_type,
@@ -1317,43 +1341,31 @@ class InterferogramMerger(orb.core.Tools):
                  cube_B_project_header = list(),
                  wcs_header=list(), overwrite=False,
                  indexer=None, params=None, **kwargs):
-        """
-        Initialize InterferogramMerger class
+        """Initialize InterferogramMerger class
 
-        :param interf_cube_path_A: (Optional) Path to the interferogram
+        :param interf_cube_path_A: Path to the interferogram
           cube of the camera 1
 
-        :param interf_cube_path_B: (Optional) Path to the interferogram
+        :param interf_cube_path_B: Path to the interferogram
           cube of the camera 2
 
-        :param bin_A: (Optional) Binning factor of the camera A
+        :param bin_A: (Optional) Not used: the binning is read in params (default
+          None).
 
-        :param bin_B: (Optional) Binning factor of the camera B
-
-        :param pix_size_A: (Optional) Pixel size of the camera A
-        
-        :param pix_size_A: (Optional) Pixel size of the camera B
+        :param bin_B: (Optional) Not used: the binning is read in params (default
+          None).
 
         :param project_header: (Optional) header section to be added
           to each output files based on merged data (an empty list by
           default).
 
-        :param cube_A_project_header: (Optional) header section to be
-          added to each output files based on pure cube A data (an
-          empty list by default).
+        :param cube_A_project_header: (Optional) Not used
 
-        :param cube_B_project_header: (Optional) header section to be
-          added to each output files based on pure cube B data (an
-          empty list by default).
+        :param cube_B_project_header: (Optional) Not used
 
         :param wcs_header: (Optional) header section describing WCS
           that can be added to each created image files (an empty list
           by default).
-
-        :param alignment_coeffs: (Optional) Pre-calculated alignement
-          coefficients. Setting alignment_coeffs to something else
-          than 'None' will avoid alignment coeffs calculation in
-          :meth:`process.InterferogramMerger.find_alignment`
 
         :param overwrite: (Optional) If True existing FITS files will
           be overwritten (default False).
@@ -1362,8 +1374,9 @@ class InterferogramMerger(orb.core.Tools):
           instance. If not None created files can be indexed by this
           instance.
 
-        :param params: (Optional) observation parameters dictionary
-          (default None).
+        :param params: observation parameters dictionary. It must contain the needed
+          parameters of :py:class:`orb.cube.InterferogramCube`, bin_cam_1 and
+          bin_cam_2.
 
         :param kwargs: Kwargs are :meth:`orb.core.Tools` properties.
         """
@@ -1501,11 +1514,17 @@ class InterferogramMerger(orb.core.Tools):
         return self._data_path_hdr + "transformed_cube_B.hdf5"
 
     def _get_fit_results_path(self, camera):
-        """Return the default path to the fit results."""
+        """Return the default path to the fit results.
+
+        :param camera: Camera (1, 2 or 'M' for the merged frames)
+        """
         return self._data_path_hdr + "fit_results.cam{}.hdf5".format(camera)
 
     def _get_star_list_path(self, camera):
-        """Return the default path to the star list."""
+        """Return the default path to the star list.
+
+        :param camera: Camera number (1 or 2)
+        """
         return self._data_path_hdr + "star_list.cam{}.hdf5".format(camera)
 
     def get_header(self):
@@ -1580,6 +1599,7 @@ class InterferogramMerger(orb.core.Tools):
         RANGE_COEFF = self.config.ALIGNER_RANGE_COEFF
 
         def get_ranges(xystep_size, angle_range, angle_steps, range_coeff):
+            """Return the ranges of shifts and angles tested by the brute force alignment"""
             # define the ranges in x and y for the rough optimization
             x_range_len = range_coeff * float(frameB.dimx)
 
@@ -1701,17 +1721,28 @@ class InterferogramMerger(orb.core.Tools):
                                    aperture_photometry=True,
                                    filter_background=False):
         """Compute the correction vectors used during the merging process (see
-merge() method).
+        :py:meth:`~InterferogramMerger.merge`) and write them to the disk:
 
-        :param add_frameB: (Optional) Set it to False if B frame is
-           too noisy to be added to the result. In this case frame B
-           is used only to correct for variations of flux from the
-           source (airmass, clouds ...) (Default False).
-           
-        :param smooth_vector: (Optional) If True smooth the obtained
-           correction vector with a gaussian weighted moving average.
-           Reduce the possible high frequency noise of the correction
-           function. (Default True).
+        * modulation ratio: ratio of the fluxes of the stars in both cameras, which
+          comes from the gain and the transmission of each optical path.
+
+        * transmission vector: variation of the transmission of the sky, obtained from
+          the photometry of the stars in the sum of both cameras (which contains no
+          fringes).
+
+        * bad frames vector: frames with a too low transmission.
+
+        * external illumination vector: difference of the level of diffused light
+          between both cameras.
+
+        The interferograms of the calibration stars are also written.
+
+        :param star_list_path: (Optional) Path to a list of stars. If None the stars
+          are detected in the cube of the camera 1 (default None).
+
+        :param smooth_vector: (Optional) If True smooth the obtained correction
+          vector with a gaussian weighted moving average. It has no effect as long as
+          the constant SMOOTH_DEG is 0 (default True).
 
         :param compute_ext_light: (Optional) If True compute the
           external light vector. Make sure that there's enough 'sky'
@@ -1722,6 +1753,35 @@ merge() method).
           is computed by aperture photometry. Else, The flux is
           evaluated given the fit parameters (default True).
 
+        :param filter_background: (Optional) If True the background of the frames is
+          filtered before the fit of the stars (default False).
+
+        .. note:: The following tuning parameters can be set in the job file:
+
+          * ROBUST_FIT: if 1 the stars are not fitted, their flux is the sum of the
+            pixels in a circular aperture minus the median of an annulus. It is much
+            faster but it may be less precise (default 0).
+
+          * MIN_STAR_NUMBER: minimum number of stars (default 5).
+
+          * BAD_FRAME_COEFF: frames with a transmission under this value are
+            considered as bad (default 0.5).
+
+          * RED_CHISQ_COEFF: stars with a reduced chi-square higher than this
+            coefficient times the mean one are rejected (default 1.5).
+
+          * FIXED_MODULATION_RATIO: value of the modulation ratio (default None,
+            computed).
+
+          * EXTENDED_EMISSION: if 1 the target is considered as an extended emission
+            region: the modulation ratio is computed with a more robust method and
+            TRANS_ZPD_SIZE is 0.1 by default (default 0).
+
+          * TRANS_ZPD_SIZE: part of the vector which is interpolated around the ZPD
+            (default 0.01).
+
+          * NO_TRANSMISSION_CORRECTION: if 1 the transmission vector is set to 1
+            (default 0).
         """
         def _get_stray_light_coeff(frameA, frameB, transmission_factor,
                                    modulation_ratio, ext_level):
@@ -1763,6 +1823,7 @@ merge() method).
             :param cube: Data cube
             """
             def get_sky_level(frame):
+                """Sky level of a frame, or 0 if the frame is empty"""
                 if len(np.nonzero(frame)[0]) > 0:
                     return orb.utils.astrometry.sky_background_level(
                         frame[np.nonzero(frame)])
@@ -1803,8 +1864,23 @@ merge() method).
             return median_vector
 
         def fast_fit_stars_in_cube(cube, star_list, fwhm):
+            """Fast photometry of the stars of a cube (see the tuning parameter
+            ROBUST_FIT). All the frames are processed at once with the vectors extracted
+            along the 3rd axis of the cube.
+
+            :param cube: Interferogram cube
+
+            :param star_list: List of stars or path to it
+
+            :param fwhm: FWHM of the stars in pixels. The radius of the aperture is 3 FWHM
+              and the background is taken in an annulus of radii 4 and 10 FWHM.
+
+            :return: Array of shape (star number, frame number): mean flux by pixel in the
+              aperture.
+            """
 
             def get_star_spectrum(cube, ii, ij, fwhm, region):
+                """Mean flux in the aperture minus the median of the background region"""
                 ispec = cube.get_zvector(ii, ij, fwhm*3)
                 iback = cube.get_zvector_from_region(region, median=True)
                 ispec = ispec.data / ispec.params.pixels - iback.data / iback.params.pixels
@@ -1965,6 +2041,9 @@ merge() method).
 
         # Optimization routine
         def photom_diff(modulation_ratio, photom_A, photom_B, zpd_min, zpd_max):
+            """Median squared difference of the fluxes of both cameras for a given modulation
+            ratio
+            """
             return orb.utils.stats.robust_median((photom_A * modulation_ratio
                                                   - photom_B)**2.)
         
@@ -2276,35 +2355,28 @@ merge() method).
         
     def merge(self, add_frameB=True):
 
-        """Merge the cube of the camera 1 and the transformed cube of the
+        r"""Merge the cube of the camera 1 and the transformed cube of the
         camera 2.
 
-        correction vectors must have computed with
-        compute_correction_vectors() method.
+        correction vectors must have been computed with
+        :py:meth:`~InterferogramMerger.compute_correction_vectors` method.
 
+        Each frame n of the merged cube is
 
-        .. note:: The merging process goes throught 3 steps:
+        .. math::
 
-           1. Compute external illumination vector: This vector
-              records the external illumination difference between
-              both cameras (e.g. if one camera get some diffused light
-              from the sky while the other is well isolated). This
-              vector is used to correct interferograms.
-        
-           2. Compute transmission vector: the transmission vector is
-              computed from star photometry (2D gaussian or moffat
-              fitting) of
-              both frames from camera 1 and camera 2 (frames must
-              therefore be aligned).
+          Frame_{n,M} = \frac{Frame_{n,2} / ratio - Frame_{n,1}}{transmission[n]} - ext[n]
 
-           3. Cube merging using for each frame (nth) of the cube the
-              formula:
-              
-              .. math::
+        where ratio is the modulation ratio and ext is the external illumination
+        vector. The pixels equal to zero in one of the frames (e.g. cosmic rays) are
+        set to NaN.
 
-                 Frame_{n,M} = \\frac{Frame_{n,1}
-                 -Frame_{n,2}}{transmission vector[n]}
+        The deep frame (sum of the frames of both cameras) and the stray light vector
+        are also written to the disk.
 
+        :param add_frameB: (Optional) If False the camera 2 is only used to correct for
+          the variations of the transmission: the merged frame comes from the camera
+          1 (default True).
         """
         def _create_merged_frame(frameA, frameB, transmission_factor,
                                  modulation_ratio, ext_level,
@@ -2476,6 +2548,17 @@ merge() method).
         del out_cube
 
     def extract_star_spectrum(self, x, y):
+        """Extract the interferogram and the spectrum of a star, combining both cameras.
+        They are written to the disk.
+
+        :param x: X position of the star
+
+        :param y: Y position of the star
+
+        .. warning:: The background is computed in an annulus around the star but it is
+          currently not subtracted from the interferograms (the result of the
+          subtraction is not used).
+        """
         modulation_ratio = float(np.squeeze(
             orb.utils.io.read_fits(self._get_modulation_ratio_path())))
         trans = orb.utils.io.read_fits(self._get_transmission_vector_path())
@@ -2549,11 +2632,19 @@ class CosmicRayDetector(InterferogramMerger):
     """
         
     def _get_cr_map_cube_path(self, camera_number):
-        """Return the default path to a HDF5 cube of the cosmic rays."""
+        """Return the default path to a HDF5 cube of the cosmic rays.
+
+        :param camera_number: Camera number (1 or 2)
+        """
         return self._data_path_hdr + "cr_map.cam{}.hdf5".format(camera_number)
 
     def _get_cr_deep_frame_path(self, camera_number, final=False):
-        """Return the default path to the deep frame if a cosmic ray detection cube."""
+        """Return the default path to the deep frame if a cosmic ray detection cube.
+
+        :param camera_number: Camera number (1 or 2)
+        :param final: (Optional) If True, deep frame obtained once the map is cleaned
+          (default False).
+        """
         pos = 'init'
         if final:
             pos = 'final'
@@ -2563,10 +2654,43 @@ class CosmicRayDetector(InterferogramMerger):
                                star_list_path, fwhm_pix):
         """Create cosmic ray maps for both cubes.
 
-        :param alignment_vector_path_1: Alignement vector of the camera 1.
+        The frames of both cameras are aligned and added to remove the fringes. The
+        cosmic rays are detected in the sum, by comparison with the median of the
+        frames which are processed together. They are then attributed to one
+        camera or to the other. Nothing is detected near the stars.
+
+        :param alignment_vector_path_1: Path to the alignement vector of the camera 1.
+
+        :param star_list_path: Path to the list of stars
+
+        :param fwhm_pix: FWHM of the stars in pixels
+
+        .. note:: The number of frames processed together is the number of processes:
+          the result depends on it and nothing can be detected with only one.
         """
         def detect_crs_in_frame(frameA, frameB, frameM, frameref, params,
                                 star_list, fwhm_pix, dx, dy):
+            """Return the cosmic ray maps of one frame of the camera A and of the
+            corresponding frame of the camera B.
+
+            :param frameA: Frame of the camera A
+
+            :param frameB: Frame of the camera B (not aligned)
+
+            :param frameM: Sum of both aligned frames
+
+            :param frameref: Reference frame without cosmic rays
+
+            :param params: Alignment parameters
+
+            :param star_list: List of stars
+
+            :param fwhm_pix: FWHM of the stars in pixels
+
+            :param dx: Shift of the frame along X
+
+            :param dy: Shift of the frame along Y
+            """
 
             warnings.simplefilter('ignore', RuntimeWarning)
             
@@ -2777,7 +2901,12 @@ class CosmicRayDetector(InterferogramMerger):
 
         
     def clean_cosmic_ray_map(self, camera):
-        """Clean maps computed with self.create_cosmic_ray_maps()
+        """Clean maps computed with
+        :py:meth:`~CosmicRayDetector.create_cosmic_ray_maps`: a pixel with more than 3
+        detected cosmic rays along the cube is considered as badly detected (star, hot
+        pixel) and its detections are removed.
+
+        :param camera: Camera number (1 or 2)
         """
         
         MAX_CRS = 3 # Max nb of cosmic rays in one pixels
@@ -2843,11 +2972,27 @@ class Spectrum(orb.cube.SpectralCube):
                   standard_image_path=None):
         
         """Create a calibrated spectrum cube.
+
+        Each spectrum is interpolated on the same wavenumber axis, given the
+        calibration laser map. The deep frame and its WCS, the phase maps, the image
+        and the spectrum of the standard star and the flux calibration vector
+        (flambda) are added to the output cube. The data itself is left in counts.
+
+        :param deep_frame_path: (Optional) Path to the registered deep frame (default
+          None).
+
+        :param phase_maps_path: (Optional) Path to the phase maps (default None).
+
+        :param standard_image_path: (Optional) Path to the image of the standard star
+          (default None).
         """
         
         def _calibrate_spectrum_column(spectrum_col, 
                                        calibration_laser_col, nm_laser,
                                        base_axis, params):
+            """Interpolate all the spectra of a column. Return the spectra and statistics on
+            the computation time.
+            """
             times = dict()
             QUALITY = 30
 
