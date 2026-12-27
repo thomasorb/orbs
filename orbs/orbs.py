@@ -1617,7 +1617,7 @@ class Orbs(Tools):
             target_x, target_y = im.find_object(is_standard=True)
             logging.info('standard position guessed from astrometry solution: ({:.1f},{:.1f})'.format(target_x, target_y))
             fit = im.fit_stars([[target_x, target_y]])
-            target_x, target_y = float(fit.x), float(fit.y)
+            target_x, target_y = fit.x.values[0], fit.y.values[0]
             logging.info('standard position fitted: ({:.1f},{:.1f})'.format(target_x, target_y))
         
         crop = im.crop(target_x, target_y, 45)
