@@ -217,7 +217,7 @@ class Graph(object):
             im.imshow(perc=90)
             try:
                 starcat = im.get_stars_from_catalog(max_stars=200)
-                starcat.to_hdf('calib_grid.hdf', 'data', mode='w')
+                starcat.to_hdf('calib_grid.hdf', key='data', mode='w')
             except Exception as e:
                 logging.warn('star position could not be added: ', e)
             else:

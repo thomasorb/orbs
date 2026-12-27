@@ -1165,7 +1165,7 @@ class Orbs(Tools):
                         self.indexer['merged.alignment_parameters'])
                     cube.dx, cube.dy, cube.dr, cube.da, cube.db = alignment_parameters[:5]
                     cube.rc = alignment_parameters[5:7]
-                    cube.zoom_factor = alignment_parameters[7:8]
+                    cube.zoom_factor = alignment_parameters[7]
                     
                     logging.info('alignment parameters: dx {:.2f}, dy {:.2f}, dr {:.2f}, da {:.2f}, db {:.2f}, rcx {:.2f}, rcy {:.2f}, z {:.2f}'.format(
                         *alignment_parameters))
