@@ -4,8 +4,6 @@ import codecs
 import os
 import sys
 
-import orbs
-import orbs.version
 
 packages = find_packages(where=".")
 
@@ -18,7 +16,7 @@ with io.open(os.path.join(here, 'README.md'), encoding='utf-8') as f:
 
 setup(
     name='orbs',
-    version=orbs.version.__version__,
+    version='3.0',
     url='https://github.com/thomasorb/orbs',
     license='GPLv3+',
     author='Thomas Martin',
