@@ -1981,10 +1981,11 @@ merge() method).
         photom_B_nozpd[:,ext_zpd_min:ext_zpd_max] = np.nan
         
         if optimized_modulation_ratio and FIXED_MODULATION_RATIO is None:
-            modulation_ratio = optimize.fmin_powell(
+            # fmin_powell returns an array of 1 element
+            modulation_ratio = float(np.squeeze(optimize.fmin_powell(
                 photom_diff, [1.0],
                 args=(photom_A_nozpd, photom_B_nozpd, ext_zpd_min, ext_zpd_max),
-                ftol=1e-3, xtol=1e-3, disp=False)
+                ftol=1e-3, xtol=1e-3, disp=False)))
 
 
             flux_error = np.nanmean(
@@ -2475,7 +2476,8 @@ merge() method).
         del out_cube
 
     def extract_star_spectrum(self, x, y):
-        modulation_ratio = float(orb.utils.io.read_fits(self._get_modulation_ratio_path()))
+        modulation_ratio = float(np.squeeze(
+            orb.utils.io.read_fits(self._get_modulation_ratio_path())))
         trans = orb.utils.io.read_fits(self._get_transmission_vector_path())
         star_list_B, fwhm_B = self.cube_B.detect_stars(path=self._get_star_list_path(2))
             
